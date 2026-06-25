@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+
+  postgres:
+    image: postgres:15
+    container_name: taskmanager-postgres
+    environment:
+      POSTGRES_DB: taskmanagerdb
+      POSTGRES_USER: rafael
+      POSTGRES_PASSWORD: rafael123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - taskmanager-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rafael -d taskmanagerdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: taskmanager-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - taskmanager-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: taskmanager-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: rafael
+      RABBITMQ_DEFAULT_PASS: rafael123
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - taskmanager-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: taskmanager-app
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/taskmanagerdb
+      SPRING_DATASOURCE_USERNAME: rafael
+      SPRING_DATASOURCE_PASSWORD: rafael123
+      SPRING_REDIS_HOST: redis
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: rafael
+      SPRING_RABBITMQ_PASSWORD: rafael123
+      JWT_SECRET: minhachavesecretasupersegura1234567890abcdef
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - taskmanager-net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  taskmanager-net:
+    driver: bridge
